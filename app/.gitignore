@@ -1,0 +1,11 @@
+# Exclude sensitive environment variables
+.env
+
+# Exclude local database files
+*.db
+reputation.db
+
+# Exclude Python cache directories
+__pycache__/
+*.pyc
+.venv/

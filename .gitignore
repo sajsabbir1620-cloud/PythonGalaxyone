@@ -1,0 +1,20 @@
+# Environment secrets & config
+.env
+
+# Virtual environments
+.venv/
+venv/
+
+# Databases
+*.db
+*.sqlite3
+reputation.db
+
+# Cache & PyCharm files
+__pycache__/
+*.pyc
+.idea/
+
+# OS metadata
+Thumbs.db
+.DS_Store
