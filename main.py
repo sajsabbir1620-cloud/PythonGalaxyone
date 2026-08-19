@@ -1,5 +1,7 @@
+import os
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
@@ -16,22 +18,34 @@ app = FastAPI(
     redoc_url="/redoc"
 )
 
-# --- Step 4: Configure CORS Middleware ---
-# Define allowed domains (origins) for your frontend clients
+# --- Global Error Handler ---
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    # Prints the full error details directly in your PyCharm terminal
+    print(f"\n🔥 [SERVER ERROR]: {str(exc)}\n")
+    return JSONResponse(
+        status_code=500,
+        content={
+            "detail": "An internal server error occurred.",
+            "error_message": str(exc)
+        },
+    )
+
+# --- Configure CORS Middleware ---
 origins = [
-    "http://localhost:3000",      # Local React / Next.js dev server
-    "http://localhost:5173",      # Local Vite / Vue dev server
+    "http://localhost:3000",
+    "http://localhost:5173",
     "http://127.0.0.1:3000",
     "http://127.0.0.1:5173",
-    # "https://yourfrontend.com", # Add your live production domain here
+    "*"
 ]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,            # Permits requests from these domains
-    allow_credentials=True,           # Allows cookies / Authorization headers
-    allow_methods=["*"],              # Allows GET, POST, PUT, DELETE, OPTIONS
-    allow_headers=["*"],              # Allows headers like Content-Type and Authorization
+    allow_origins=origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 # Include API Router
@@ -44,4 +58,5 @@ def root():
 
 
 if __name__ == "__main__":
-    uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)
+    port = int(os.getenv("PORT", 8000))
+    uvicorn.run("main:app", host="0.0.0.0", port=port, reload=True)
