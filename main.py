@@ -3,6 +3,8 @@ import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, EmailStr
+from typing import Optional
 
 from app.config import settings
 from app.api.v1.router import api_router
@@ -47,6 +49,25 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# --- User Registration Model with Email & Phone ---
+class UserRegister(BaseModel):
+    username: str
+    password: str
+    email: EmailStr
+    phone_number: Optional[str] = None
+
+@app.post("/register", tags=["Authentication"])
+def register_user(user_data: UserRegister):
+    # Save user_data to database here
+    return {
+        "message": "User registered successfully!",
+        "user": {
+            "username": user_data.username,
+            "email": user_data.email,
+            "phone_number": user_data.phone_number
+        }
+    }
 
 # Include API Router
 app.include_router(api_router, prefix="/api/v1")
