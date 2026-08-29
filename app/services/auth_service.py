@@ -4,13 +4,20 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.db.models import User, UserRole, SellerProfile, BuyerProfile
-# 1. Import the hashing functions from security.py
 from app.core.security import hash_password, verify_password
+
+# Temporary in-memory database to hold verification codes
+verification_codes_db = {}
 
 
 def send_sms_verification_code(phone_number: str) -> str:
-    """Generates a mock 6-digit SMS verification code."""
-    return str(random.randint(100000, 999999))
+    """Generates a 6-digit SMS verification code and stores it in memory."""
+    code = str(random.randint(100000, 999999))
+    verification_codes_db[phone_number] = code
+
+    # Printed to console for testing/debugging
+    print(f"🔑 [SMS SENT TO {phone_number}]: {code}")
+    return code
 
 
 def register_user(
@@ -21,7 +28,17 @@ def register_user(
         verification_code: str,
         store_name: Optional[str] = None
 ) -> User:
-    """Registers a new user and hashes their password before saving."""
+    """Verifies SMS code, checks phone uniqueness, and registers new user."""
+
+    # 1. Validate SMS verification code
+    stored_code = verification_codes_db.get(phone_number)
+    if not stored_code or stored_code != verification_code:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired verification code."
+        )
+
+    # 2. Check if phone number is already registered
     existing_user = db.query(User).filter(User.phone_number == phone_number).first()
     if existing_user:
         raise HTTPException(
@@ -29,10 +46,9 @@ def register_user(
             detail="Phone number already registered."
         )
 
-    # 2. Convert plain-text password to a secure bcrypt hash
+    # 3. Hash password and save user
     hashed_pwd = hash_password(password)
 
-    # 3. Store hashed_pwd in the database
     new_user = User(
         phone_number=phone_number,
         password_hash=hashed_pwd,
@@ -42,7 +58,7 @@ def register_user(
     db.commit()
     db.refresh(new_user)
 
-    # Attach profile depending on role
+    # Attach profile based on role
     role_str = role.value if hasattr(role, "value") else str(role)
     if role_str == "seller":
         seller_prof = SellerProfile(user_id=new_user.id, store_name=store_name or "My Store")
@@ -52,6 +68,10 @@ def register_user(
         db.add(buyer_prof)
 
     db.commit()
+
+    # Clear code from memory after registration
+    verification_codes_db.pop(phone_number, None)
+
     return new_user
 
 
@@ -61,7 +81,6 @@ def authenticate_user(db: Session, phone_number: str, password: str) -> Optional
     if not user:
         return None
 
-    # 4. Verify entered password against the stored password hash
     if not verify_password(password, user.password_hash):
         return None
 
