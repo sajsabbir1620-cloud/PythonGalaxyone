@@ -1,41 +1,26 @@
- const API_BASE_URL = 'https://pythongalaxyone.onrender.com/api/v1';
+const API_BASE_URL = 'https://pythongalaxyone.onrender.com/api/v1';
 
-// 1. Obtain JWT Access Token from FastAPI (/token)
-export async function loginUser(username, password) {
-  const formData = new URLSearchParams();
-  formData.append('username', username);
-  formData.append('password', password);
-
-  const response = await fetch(`${API_BASE_URL}/token`, {
+// 1. Send SMS Code before Register
+export async function sendSmsCode(phoneNumber) {
+  const response = await fetch(`${API_BASE_URL}/auth/send-sms?phone_number=${encodeURIComponent(phoneNumber)}`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: formData,
+    headers: { 'Content-Type': 'application/json' },
   });
-
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.detail || 'Invalid username or password');
-  }
-
-  const data = await response.json();
-  localStorage.setItem('access_token', data.access_token);
-  return data;
+  if (!response.ok) throw new Error('Failed to send SMS code');
+  return await response.json();
 }
 
-// 2. Register New User (Username, Password, Email, Phone)
-export async function registerUser(username, password, email, phoneNumber) {
-  const response = await fetch(`https://pythongalaxyone.onrender.com/register`, {
+// 2. Register New User
+export async function registerUser(phoneNumber, password, role = "buyer", verificationCode = "123456", storeName = null) {
+  const response = await fetch(`${API_BASE_URL}/auth/register`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      username: username,
-      password: password,
-      email: email,
       phone_number: phoneNumber,
+      password: password,
+      role: role,
+      verification_code: verificationCode,
+      store_name: storeName
     }),
   });
 
@@ -47,21 +32,23 @@ export async function registerUser(username, password, email, phoneNumber) {
   return await response.json();
 }
 
-// 3. Fetch Protected Data using Bearer Token
-export async function fetchProtectedData(endpoint) {
-  const token = localStorage.getItem('access_token');
-
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    method: 'GET',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}`,
-    },
+// 3. Login User
+export async function loginUser(phoneNumber, password) {
+  const response = await fetch(`${API_BASE_URL}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      phone_number: phoneNumber,
+      password: password
+    }),
   });
 
   if (!response.ok) {
-    throw new Error('Failed to fetch protected resource');
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.detail || 'Invalid phone number or password');
   }
 
-  return await response.json();
+  const data = await response.json();
+  localStorage.setItem('access_token', data.access_token);
+  return data;
 }
