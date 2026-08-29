@@ -2,55 +2,83 @@
 
 function App() {
   const [isRegistering, setIsRegistering] = useState(false);
-  const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
+  const [regStep, setRegStep] = useState(1); // Step 1: Request SMS, Step 2: Complete Register
+
   const [phoneNumber, setPhoneNumber] = useState('');
   const [password, setPassword] = useState('');
+  const [verificationCode, setVerificationCode] = useState('');
+  const [role, setRole] = useState('buyer');
   const [message, setMessage] = useState('');
 
-  const RENDER_BACKEND_URL = "https://pythongalaxyone.onrender.com";
+  const RENDER_BACKEND_URL = "https://pythongalaxyone.onrender.com/api/v1";
 
+  // Step 1: Request SMS Code
+  const handleSendSms = async (e) => {
+    e.preventDefault();
+    setMessage("Sending 6-digit verification code...");
+
+    try {
+      const res = await fetch(`${RENDER_BACKEND_URL}/auth/send-sms?phone_number=${encodeURIComponent(phoneNumber)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      const data = await res.json();
+
+      if (res.ok) {
+        setMessage(`Code sent! (Debug Code: ${data.code})`);
+        setRegStep(2);
+      } else {
+        setMessage(data.detail || "Failed to send SMS code.");
+      }
+    } catch (err) {
+      setMessage("Error connecting to backend server.");
+    }
+  };
+
+  // Step 2: Complete Registration OR Handle Login
   const handleSubmit = async (e) => {
     e.preventDefault();
     setMessage("Connecting to server...");
 
     try {
       if (isRegistering) {
-        const res = await fetch(`${RENDER_BACKEND_URL}/register`, {
+        // Complete Registration
+        const res = await fetch(`${RENDER_BACKEND_URL}/auth/register`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            username,
-            email,
             phone_number: phoneNumber,
-            password
+            password: password,
+            role: role,
+            verification_code: verificationCode
           })
         });
         const data = await res.json();
 
         if (res.ok) {
-          setMessage("Account created successfully! You can now log in.");
+          setMessage("Account created successfully! Please log in.");
           setIsRegistering(false);
+          setRegStep(1);
         } else {
           setMessage(data.detail || "Registration failed.");
         }
       } else {
-        const formData = new URLSearchParams();
-        formData.append('username', username);
-        formData.append('password', password);
-
-        const res = await fetch(`${RENDER_BACKEND_URL}/api/v1/login`, {
+        // Handle Login
+        const res = await fetch(`${RENDER_BACKEND_URL}/auth/login`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: formData
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            phone_number: phoneNumber,
+            password: password
+          })
         });
         const data = await res.json();
 
         if (res.ok) {
-          localStorage.setItem('token', data.access_token);
+          localStorage.setItem('access_token', data.access_token);
           setMessage("Logged in successfully!");
         } else {
-          setMessage(data.detail || "Invalid credentials.");
+          setMessage(data.detail || "Invalid phone number or password.");
         }
       }
     } catch (err) {
@@ -64,60 +92,82 @@ function App() {
 
       {message && <p style={{ color: 'blue', fontSize: '14px' }}>{message}</p>}
 
-      <form onSubmit={handleSubmit}>
-        <div style={{ marginBottom: '10px' }}>
-          <label style={{ display: 'block', fontSize: '14px' }}>Username:</label>
-          <input
-            type="text"
-            style={{ width: '100%', padding: '8px', marginTop: '4px', boxSizing: 'border-box' }}
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            required
-          />
-        </div>
+      {isRegistering && regStep === 1 ? (
+        /* STEP 1: PHONE NUMBER & ROLE FOR SMS */
+        <form onSubmit={handleSendSms}>
+          <div style={{ marginBottom: '10px' }}>
+            <label style={{ display: 'block', fontSize: '14px' }}>Phone Number:</label>
+            <input
+              type="tel"
+              placeholder="+11234567890"
+              style={{ width: '100%', padding: '8px', marginTop: '4px', boxSizing: 'border-box' }}
+              value={phoneNumber}
+              onChange={(e) => setPhoneNumber(e.target.value)}
+              required
+            />
+          </div>
 
-        {isRegistering && (
-          <>
+          <div style={{ marginBottom: '15px' }}>
+            <label style={{ display: 'block', fontSize: '14px' }}>Account Type:</label>
+            <select
+              style={{ width: '100%', padding: '8px', marginTop: '4px', boxSizing: 'border-box' }}
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+            >
+              <option value="buyer">Buyer</option>
+              <option value="seller">Seller</option>
+            </select>
+          </div>
+
+          <button type="submit" style={{ width: '100%', padding: '10px', backgroundColor: '#0070f3', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
+            Send 6-Digit Code
+          </button>
+        </form>
+      ) : (
+        /* STEP 2: REGISTRATION DETAILS OR LOGIN FORM */
+        <form onSubmit={handleSubmit}>
+          <div style={{ marginBottom: '10px' }}>
+            <label style={{ display: 'block', fontSize: '14px' }}>Phone Number:</label>
+            <input
+              type="tel"
+              placeholder="+11234567890"
+              style={{ width: '100%', padding: '8px', marginTop: '4px', boxSizing: 'border-box' }}
+              value={phoneNumber}
+              onChange={(e) => setPhoneNumber(e.target.value)}
+              required
+            />
+          </div>
+
+          {isRegistering && (
             <div style={{ marginBottom: '10px' }}>
-              <label style={{ display: 'block', fontSize: '14px' }}>Email Address:</label>
+              <label style={{ display: 'block', fontSize: '14px' }}>6-Digit Verification Code:</label>
               <input
-                type="email"
-                placeholder="name@example.com"
+                type="text"
+                placeholder="123456"
                 style={{ width: '100%', padding: '8px', marginTop: '4px', boxSizing: 'border-box' }}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                value={verificationCode}
+                onChange={(e) => setVerificationCode(e.target.value)}
                 required
               />
             </div>
+          )}
 
-            <div style={{ marginBottom: '10px' }}>
-              <label style={{ display: 'block', fontSize: '14px' }}>Phone Number (Optional):</label>
-              <input
-                type="tel"
-                placeholder="+1 123 456 7890"
-                style={{ width: '100%', padding: '8px', marginTop: '4px', boxSizing: 'border-box' }}
-                value={phoneNumber}
-                onChange={(e) => setPhoneNumber(e.target.value)}
-              />
-            </div>
-          </>
-        )}
+          <div style={{ marginBottom: '15px' }}>
+            <label style={{ display: 'block', fontSize: '14px' }}>Password:</label>
+            <input
+              type="password"
+              style={{ width: '100%', padding: '8px', marginTop: '4px', boxSizing: 'border-box' }}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </div>
 
-        <div style={{ marginBottom: '15px' }}>
-          <label style={{ display: 'block', fontSize: '14px' }}>Password:</label>
-          <input
-            type="password"
-            style={{ width: '100%', padding: '8px', marginTop: '4px', boxSizing: 'border-box' }}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-        </div>
-
-        <button type="submit" style={{ width: '100%', padding: '10px', backgroundColor: '#0070f3', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
-          {isRegistering ? 'Register Account' : 'Log In'}
-        </button>
-      </form>
+          <button type="submit" style={{ width: '100%', padding: '10px', backgroundColor: '#0070f3', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
+            {isRegistering ? 'Complete Registration' : 'Log In'}
+          </button>
+        </form>
+      )}
 
       <div style={{ marginTop: '20px', textAlign: 'center' }}>
         <p style={{ fontSize: '14px' }}>
@@ -125,7 +175,11 @@ function App() {
         </p>
         <button
           type="button"
-          onClick={() => { setIsRegistering(!isRegistering); setMessage(''); }}
+          onClick={() => {
+            setIsRegistering(!isRegistering);
+            setRegStep(1);
+            setMessage('');
+          }}
           style={{ background: 'none', border: 'none', color: '#0070f3', cursor: 'pointer', textDecoration: 'underline' }}
         >
           {isRegistering ? 'Switch to Login' : 'Create an Account'}
